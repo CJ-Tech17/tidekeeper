@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#061412">
+  <meta name="description" content="TIDEKEEPER — A living world powered by human signals.">
+  <title>TIDEKEEPER — A Living World</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">T</span>
+        <span>TIDEKEEPER</span>
+      </a>
+      <div class="connection">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="connectionText">OFFLINE</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow"><span></span> AN INTERACTIVE HUMAN EXPERIENCE</div>
+      <h1>A living world,<br><em>shaped by you.</em></h1>
+      <p class="intro">
+        Your body's natural signals become the rhythm of an evolving
+        ocean. Nothing to compete with. Nothing to prove. Just experience.
+      </p>
+    </section>
+
+    <section class="ocean-card" aria-label="Interactive ocean environment">
+      <div class="ocean-scene" id="oceanScene">
+        <div class="moon"></div>
+        <div class="horizon"></div>
+        <div class="wave wave-one"></div>
+        <div class="wave wave-two"></div>
+        <div class="wave wave-three"></div>
+        <div class="ocean-glow"></div>
+        <div class="scene-caption">
+          <span class="scene-label">YOUR WORLD</span>
+          <span class="scene-state" id="sceneState">DORMANT</span>
+        </div>
+        <div class="scene-center" id="sceneMessage">
+          <span class="center-symbol">≈</span>
+          <span>Waiting for your signal</span>
+        </div>
+      </div>
+
+      <div class="ocean-footer">
+        <div>
+          <span class="small-label">ENVIRONMENT</span>
+          <strong id="environmentName">The Quiet Deep</strong>
+        </div>
+        <div class="world-indicator">
+          <span></span> <span id="worldStatus">AWAITING CONNECTION</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="signal-section">
+      <div class="section-heading">
+        <div>
+          <span class="small-label">LIVE EXPERIENCE</span>
+          <h2>Your signals</h2>
+        </div>
+        <span class="live-tag" id="signalTag">NOT ACTIVE</span>
+      </div>
+
+      <div class="signal-grid">
+        <article class="signal-card" aria-label="Heart rate measurement">
+          <span class="signal-icon">♡</span>
+          <span class="signal-name">Cardiac</span>
+          <strong id="heartValue">—</strong>
+          <span class="signal-unit">Waiting for data</span>
+        </article>
+        <article class="signal-card" aria-label="Breathing rate measurement">
+          <span class="signal-icon">≈</span>
+          <span class="signal-name">Breathing</span>
+          <strong id="breathingValue">—</strong>
+          <span class="signal-unit">Waiting for data</span>
+        </article>
+        <article class="signal-card" aria-label="Signal reception status">
+          <span class="signal-icon">◌</span>
+          <span class="signal-name">Signal quality</span>
+          <strong id="qualityValue">—</strong>
+          <span class="signal-unit">Awaiting validation</span>
+        </article>
+      </div>
+      <p class="signal-note">
+        Measurements are creative inputs for this experience, not medical
+        assessments or diagnoses.
+      </p>
+    </section>
+
+    <section class="control-panel">
+      <div class="control-copy">
+        <span class="small-label">ENTER THE EXPERIENCE</span>
+        <h2>Let the world respond.</h2>
+        <p>Allow camera access to begin processing your real-time signals.</p>
+      </div>
+
+      <div class="access-code-field">
+        <label for="accessCode">EXPERIENCE ACCESS CODE</label>
+        <input
+          type="password"
+          id="accessCode"
+          autocomplete="off"
+          placeholder="Enter your access code"
+          required
+        >
+      </div>
+
+      <div class="consent">
+        <label class="consent-label">
+          <input type="checkbox" id="consentCheck">
+          <span>
+            I understand that camera frames will be transmitted to the
+            TIDEKEEPER server for SmartSpectra processing. They are not
+            intentionally stored by this application.
+          </span>
+        </label>
+      </div>
+
+      <button id="startButton" class="start-button" disabled>
+        <span>Begin experience</span>
+        <span class="button-arrow">↗</span>
+      </button>
+
+      <button id="stopButton" class="stop-button" hidden>
+        End experience
+      </button>
+
+      <p class="control-status" id="controlStatus" role="status">
+        Consent is required before starting.
+      </p>
+
+      <video id="cameraPreview" autoplay muted playsinline aria-label="Live camera preview for SmartSpectra processing"></video>
+    </section>
+
+    <footer class="footer">
+      <span>BUILT BY JOSHUA ONOFE · CJ-TECH17</span>
+      <span>POWERED BY PRESAGE SMARTSPECTRA</span>
+    </footer>
+  </main>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

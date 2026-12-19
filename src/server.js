@@ -1,0 +1,302 @@
+import 'dotenv/config';
+import { matchesAccessCode, createAuthRateLimiter } from './access-control.js';
+import express from 'express';
+import { createServer } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { processFrame } from './frame-processor.js';
+import { createSmartSpectra } from './smartspectra.js';
+
+const app = express();
+const server = createServer(app);
+
+const PORT = Number(process.env.PORT) || 3000;
+const API_KEY = process.env.SMARTSPECTRA_API_KEY;
+const ACCESS_CODE = process.env.TIDEKEEPER_ACCESS_CODE;
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
+
+const MAX_SESSION_MS = 10 * 60 * 1000;
+const MIN_FRAME_INTERVAL_MS = 200;
+const AUTH_TIMEOUT_MS = 10000;
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_ATTEMPTS = 5;
+
+
+let activeSession = null;
+let cleanupPromise = Promise.resolve();
+
+app.use(express.static('public'));
+
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    application: 'TIDEKEEPER',
+    version: '0.1.0',
+    smartspectraConfigured: Boolean(API_KEY),
+    sessionActive: Boolean(activeSession),
+  });
+});
+
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: 2 * 1024 * 1024,
+  perMessageDeflate: false,
+});
+
+function isAllowedOrigin(request) {
+  const origin = request.headers.origin;
+  const host = request.headers.host;
+
+  if (!origin || !host) return false;
+
+  try {
+    const parsed = new URL(origin);
+
+    if (ALLOWED_ORIGIN) {
+      return parsed.origin === ALLOWED_ORIGIN;
+    }
+
+    const forwardedProtocol = request.headers['x-forwarded-proto'];
+    const isLocal = ['localhost', '127.0.0.1'].includes(parsed.hostname);
+
+    if (
+      parsed.host !== host ||
+      (!isLocal && parsed.protocol !== 'https:')
+    ) {
+      return false;
+    }
+
+    if (
+      forwardedProtocol &&
+      !String(forwardedProtocol).split(',').includes(parsed.protocol.slice(0, -1))
+    ) {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const authLimiter = createAuthRateLimiter({
+  maxAttempts: AUTH_MAX_ATTEMPTS,
+  windowMs: AUTH_WINDOW_MS,
+});
+
+server.on('upgrade', (request, socket, head) => {
+  const pathname = new URL(request.url, 'http://localhost').pathname;
+
+  if (pathname !== '/stream' || !isAllowedOrigin(request)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(request, socket, head, (ws) => {
+    wss.emit('connection', ws, request);
+  });
+});
+
+function send(ws, payload) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+async function cleanupSession(session) {
+  if (session.closed) return cleanupPromise;
+
+  session.closed = true;
+  clearTimeout(session.timeout);
+
+  if (activeSession === session) {
+    activeSession = null;
+  }
+
+  cleanupPromise = cleanupPromise.then(async () => {
+    if (session.processor) {
+      try {
+        await session.processor.stop();
+      } catch (error) {
+        console.error('SmartSpectra cleanup failed:', error.message);
+      }
+    }
+  });
+
+  return cleanupPromise;
+}
+
+wss.on('connection', (ws, request) => {
+  if (!API_KEY || !ACCESS_CODE) {
+    ws.close(1011, 'Server access is not configured.');
+    return;
+  }
+
+  const address = request.socket.remoteAddress || 'unknown';
+
+  if (authLimiter.isRateLimited(address)) {
+    ws.close(1008, 'Too many failed authorization attempts.');
+    return;
+  }
+
+  const authTimeout = setTimeout(() => {
+    authLimiter.registerFailedAttempt(address);
+    ws.close(1008, 'Authorization timed out.');
+  }, AUTH_TIMEOUT_MS);
+
+  ws.once('close', () => clearTimeout(authTimeout));
+
+  function authorize(data, isBinary) {
+    if (isBinary) {
+      authLimiter.registerFailedAttempt(address);
+      ws.close(1008, 'Authorization required.');
+      return;
+    }
+
+    let message;
+
+    try {
+      message = JSON.parse(data.toString());
+    } catch {
+      authLimiter.registerFailedAttempt(address);
+      ws.close(1008, 'Invalid authorization request.');
+      return;
+    }
+
+    if (
+      message?.type !== 'authorize' ||
+      !matchesAccessCode(message.code, ACCESS_CODE)
+    ) {
+      authLimiter.registerFailedAttempt(address);
+      ws.close(1008, 'Invalid access code.');
+      return;
+    }
+
+    clearTimeout(authTimeout);
+    authLimiter.clear(address);
+    ws.off('message', authorize);
+    startSession();
+  }
+
+  ws.on('message', authorize);
+
+  async function startSession() {
+    if (ws.readyState !== WebSocket.OPEN) return;
+
+    if (activeSession) {
+      ws.close(1013, 'Another experience is already active.');
+      return;
+    }
+
+    const session = {
+      processor: null,
+      closed: false,
+      processingFrame: false,
+      lastFrameAt: 0,
+      timeout: null,
+    };
+
+    activeSession = session;
+
+    ws.on('close', () => cleanupSession(session));
+    ws.on('error', () => cleanupSession(session));
+
+    try {
+      await cleanupPromise;
+
+      if (session.closed || ws.readyState !== WebSocket.OPEN) {
+        await cleanupSession(session);
+        return;
+      }
+
+      session.processor = createSmartSpectra({
+        apiKey: API_KEY,
+
+        onMetrics(metrics, timestampUs) {
+          send(ws, {
+            type: 'metrics',
+            metrics,
+            timestampUs,
+          });
+        },
+
+        onStatus(status) {
+          send(ws, { type: 'status', status });
+        },
+
+        onError(error) {
+          send(ws, {
+            type: 'error',
+            message: error.message || 'SmartSpectra processing error.',
+            retryable: error.retryable ?? false,
+          });
+        },
+      });
+
+      session.timeout = setTimeout(() => {
+        send(ws, {
+          type: 'session_timeout',
+          message: 'The ten-minute session limit has been reached.',
+        });
+
+        ws.close(1000, 'Session time limit reached.');
+      }, MAX_SESSION_MS);
+
+      send(ws, { type: 'connected' });
+    } catch (error) {
+      console.error('SmartSpectra initialization failed:', error.message);
+
+      send(ws, {
+        type: 'error',
+        message: 'SmartSpectra initialization failed.',
+      });
+
+      await cleanupSession(session);
+      ws.close(1011, 'SmartSpectra initialization failed.');
+      return;
+    }
+
+    ws.on('message', async (data, isBinary) => {
+      if (
+        !isBinary ||
+        session.closed ||
+        session.processingFrame ||
+        !session.processor
+      ) {
+        return;
+      }
+
+      const now = Date.now();
+
+      if (now - session.lastFrameAt < MIN_FRAME_INTERVAL_MS) {
+        return;
+      }
+
+      session.lastFrameAt = now;
+      session.processingFrame = true;
+
+      try {
+        const frame = await processFrame(data);
+
+        if (!session.closed) {
+          const accepted = session.processor.sendFrame(frame);
+
+          if (!accepted) {
+            send(ws, { type: 'frame_rejected' });
+          }
+        }
+      } catch (error) {
+        send(ws, {
+          type: 'frame_error',
+          message: error.message,
+        });
+      } finally {
+        session.processingFrame = false;
+      }
+    });
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`TIDEKEEPER listening on port ${PORT}`);
+});
