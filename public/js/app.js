@@ -172,9 +172,9 @@ function connectSocket(accessCode) {
     }
 
     const timeout = setTimeout(() => {
-      finish(new Error('Server connection timed out.'));
+      finish(new Error('SmartSpectra session startup timed out.'));
       connection.close();
-    }, 10000);
+    }, 45000);
 
     connection.addEventListener('open', () => {
       if (socket !== connection) return;
