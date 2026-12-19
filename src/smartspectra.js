@@ -3,7 +3,7 @@ import {
   FrameTransform,
   PixelFormat,
   breathingMetrics,
-  cardioMetrics,
+  MetricType,
 } from '@smartspectra/node-sdk';
 
 import { decodeMetrics } from '@smartspectra/node-sdk/messages';
@@ -19,7 +19,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
 
   const sdk = new SmartSpectraSDK({
     apiKey,
-    requestedMetrics: [...breathingMetrics, ...cardioMetrics],
+    requestedMetrics: [...breathingMetrics, MetricType.PULSE_RATE],
   });
 
   let ready = false;
