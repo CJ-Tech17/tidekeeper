@@ -104,7 +104,7 @@ function send(ws, payload) {
 }
 
 async function cleanupSession(session) {
-  if (session.closed) return cleanupPromise;
+  if (session.cleanupPromise) return session.cleanupPromise;
 
   session.closed = true;
   clearTimeout(session.timeout);
@@ -113,7 +113,7 @@ async function cleanupSession(session) {
     activeSession = null;
   }
 
-  cleanupPromise = cleanupPromise.then(async () => {
+  session.cleanupPromise = cleanupPromise.then(async () => {
     if (session.processor) {
       try {
         await session.processor.stop();
@@ -123,7 +123,8 @@ async function cleanupSession(session) {
     }
   });
 
-  return cleanupPromise;
+  cleanupPromise = session.cleanupPromise;
+  return session.cleanupPromise;
 }
 
 wss.on('connection', (ws, request) => {
@@ -211,27 +212,35 @@ wss.on('connection', (ws, request) => {
 
       session.processor = createSmartSpectra({
         apiKey: API_KEY,
-
         onMetrics(metrics, timestampUs) {
-          send(ws, {
-            type: 'metrics',
-            metrics,
-            timestampUs,
-          });
+          send(ws, { type: 'metrics', metrics, timestampUs });
         },
-
         onStatus(status) {
           send(ws, { type: 'status', status });
         },
-
         onError(error) {
+          const retryable = error.retryable ?? false;
           send(ws, {
             type: 'error',
             message: error.message || 'SmartSpectra processing error.',
-            retryable: error.retryable ?? false,
+            retryable,
           });
+          if (retryable === false) {
+            void cleanupSession(session);
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.close(1011, 'SmartSpectra processing failed.');
+            }
+          }
         },
       });
+
+
+      await session.processor.ready;
+
+      if (session.closed || ws.readyState !== WebSocket.OPEN) {
+        await cleanupSession(session);
+        return;
+      }
 
       session.timeout = setTimeout(() => {
         send(ws, {

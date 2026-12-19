@@ -26,6 +26,7 @@ let canvas = null;
 let context = null;
 let active = false;
 let signalResetTimer = null;
+let framePending = false;
 
 function updateStartAvailability() {
   elements.start.disabled =
@@ -47,6 +48,7 @@ function setStatus(message) {
 }
 
 function stopCamera() {
+  framePending = false;
   if (frameTimer) {
     clearInterval(frameTimer);
     frameTimer = null;
@@ -115,28 +117,35 @@ function sendFrame() {
     !active ||
     !socket ||
     socket.readyState !== WebSocket.OPEN ||
-    !elements.video.videoWidth
+    !elements.video.videoWidth ||
+    framePending
   ) {
     return;
   }
 
-  canvas.width = 640;
-  canvas.height = Math.round(
-    640 * elements.video.videoHeight / elements.video.videoWidth
-  );
+  framePending = true;
 
-  context.drawImage(elements.video, 0, 0, canvas.width, canvas.height);
+  try {
+    canvas.width = 640;
+    canvas.height = Math.round(
+      640 * elements.video.videoHeight / elements.video.videoWidth
+    );
 
-  canvas.toBlob((blob) => {
-    if (
-      blob &&
-      active &&
-      socket &&
-      socket.readyState === WebSocket.OPEN
-    ) {
-      socket.send(blob);
-    }
-  }, 'image/jpeg', 0.65);
+    context.drawImage(elements.video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob((blob) => {
+      try {
+        if (blob && active && socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(blob);
+        }
+      } finally {
+        framePending = false;
+      }
+    }, 'image/jpeg', 0.65);
+  } catch (error) {
+    framePending = false;
+    setStatus('Camera frame could not be captured.');
+  }
 }
 
 function connectSocket(accessCode) {
@@ -194,7 +203,7 @@ function connectSocket(accessCode) {
         finish();
       }
 
-      if (data.type === 'error' && !active) {
+      if (data.type === 'error' && !active && data.retryable === false) {
         finish(new Error(data.message || 'SmartSpectra error.'));
       }
     });
@@ -327,6 +336,8 @@ function displayMetrics(metrics) {
   clearTimeout(signalResetTimer);
   signalResetTimer = setTimeout(() => {
     resetOceanResponse();
+    elements.heart.textContent = '—';
+    elements.breathing.textContent = '—';
     elements.quality.textContent = '—';
     elements.signalTag.textContent = 'SIGNAL PAUSED';
     elements.sceneState.textContent = 'RESTING';
