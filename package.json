@@ -10,7 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@smartspectra/node-sdk": "3.5.0",
+    "@smartspectra/node-sdk": "3.6.0-rc.3",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "sharp": "^0.34.5",
