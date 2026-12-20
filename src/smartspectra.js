@@ -25,6 +25,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
   let ready = false;
   let started = false;
   let stopped = false;
+  let startedAtUs = 0;
   let rejectStartup;
 
   const startup = new Promise((resolve, reject) => {
@@ -99,6 +100,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
 
     try {
       sdk.useCustomInput(FrameTransform.kNone);
+      startedAtUs = Number(process.hrtime.bigint() / 1000n);
       sdk.start();
       started = true;
     } catch (error) {
@@ -118,7 +120,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
         frame.height,
         frame.stride,
         PixelFormat.kRGB,
-        frame.timestampUs,
+        frame.timestampUs - startedAtUs,
       );
     },
 
