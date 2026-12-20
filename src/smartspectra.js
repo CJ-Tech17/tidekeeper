@@ -47,6 +47,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
     rejectStartup = finish;
 
     sdk.on('processingStatus', (status) => {
+      console.log('[SmartSpectra] Processing status:', status);
       onStatus?.({ type: 'processing', status });
 
       if (status === RUNNING_STATUS) {
@@ -65,6 +66,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
     });
 
     sdk.on('validationStatus', (code, timestamp, hint) => {
+      console.log('[SmartSpectra] Validation:', { code, timestamp, hint });
       onStatus?.({ type: 'validation', code, timestamp, hint });
     });
 
@@ -80,6 +82,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
     });
 
     sdk.on('error', (code, message, retryable) => {
+      console.error('[SmartSpectra] SDK error:', { code, message, retryable });
       const error = new Error(message || 'SmartSpectra processing error.');
       error.code = code;
       error.retryable = retryable;
