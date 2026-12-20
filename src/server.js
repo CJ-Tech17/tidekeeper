@@ -235,36 +235,6 @@ wss.on('connection', (ws, request) => {
       });
 
 
-      await session.processor.ready;
-
-      if (session.closed || ws.readyState !== WebSocket.OPEN) {
-        await cleanupSession(session);
-        return;
-      }
-
-      session.timeout = setTimeout(() => {
-        send(ws, {
-          type: 'session_timeout',
-          message: 'The ten-minute session limit has been reached.',
-        });
-
-        ws.close(1000, 'Session time limit reached.');
-      }, MAX_SESSION_MS);
-
-      send(ws, { type: 'connected' });
-    } catch (error) {
-      console.error('SmartSpectra initialization failed:', error.message);
-
-      send(ws, {
-        type: 'error',
-        message: 'SmartSpectra initialization failed.',
-      });
-
-      await cleanupSession(session);
-      ws.close(1011, 'SmartSpectra initialization failed.');
-      return;
-    }
-
     ws.on('message', async (data, isBinary) => {
       if (
         !isBinary ||
@@ -303,6 +273,39 @@ wss.on('connection', (ws, request) => {
         session.processingFrame = false;
       }
     });
+
+      send(ws, { type: "connected" });
+
+      await session.processor.ready;
+
+      if (session.closed || ws.readyState !== WebSocket.OPEN) {
+        await cleanupSession(session);
+        return;
+      }
+
+      session.timeout = setTimeout(() => {
+        send(ws, {
+          type: 'session_timeout',
+          message: 'The ten-minute session limit has been reached.',
+        });
+
+        ws.close(1000, 'Session time limit reached.');
+      }, MAX_SESSION_MS);
+
+    } catch (error) {
+      console.error('SmartSpectra initialization failed:', error.message);
+
+      send(ws, {
+        type: 'error',
+        message: 'SmartSpectra initialization failed.',
+      });
+
+      await cleanupSession(session);
+      ws.close(1011, 'SmartSpectra initialization failed.');
+      return;
+    }
+
+
   }
 });
 

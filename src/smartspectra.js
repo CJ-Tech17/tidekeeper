@@ -23,6 +23,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
   });
 
   let ready = false;
+  let started = false;
   let stopped = false;
   let rejectStartup;
 
@@ -99,6 +100,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
     try {
       sdk.useCustomInput(FrameTransform.kNone);
       sdk.start();
+      started = true;
     } catch (error) {
       finish(error);
     }
@@ -108,7 +110,7 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
     ready: startup,
 
     sendFrame(frame) {
-      if (!ready || stopped) return false;
+      if (!started || stopped) return false;
 
       return sdk.sendFrame(
         frame.rgb,
