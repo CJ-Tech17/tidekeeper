@@ -393,7 +393,7 @@ async function startExperience() {
         facingMode: 'user',
         width: { ideal: 640 },
         height: { ideal: 480 },
-        frameRate: { ideal: 10, max: 15 },
+        frameRate: { ideal: 30, max: 30 },
       },
     });
 
@@ -423,7 +423,7 @@ async function startExperience() {
     elements.signalTag.textContent = 'INITIALIZING';
 
     setStatus('Camera active. Sending frames for processing.');
-    frameTimer = setInterval(sendFrame, 200);
+    frameTimer = setInterval(sendFrame, 40);
   } catch (error) {
     endExperience(error.message || 'Unable to start experience.');
   }
