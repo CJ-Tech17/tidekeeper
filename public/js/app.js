@@ -221,7 +221,13 @@ function connectSocket(accessCode) {
         setConnection(false);
 
         if (active) {
-          endExperience('Server connection closed.');
+          const reason = event.reason || (
+            event.code === 1006
+              ? 'The connection was lost unexpectedly.'
+              : 'The server closed the connection without a reason.'
+          );
+
+          endExperience(`Connection closed (${event.code}): ${reason}`);
         }
       }
     });
