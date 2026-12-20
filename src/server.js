@@ -194,6 +194,15 @@ wss.on('connection', (ws, request) => {
       closed: false,
       processingFrame: false,
       lastFrameAt: 0,
+      frameStats: {
+        received: 0,
+        busyDropped: 0,
+        intervalDropped: 0,
+        processed: 0,
+        accepted: 0,
+        rejected: 0,
+        processingMs: 0,
+      },
       timeout: null,
     };
 
@@ -236,18 +245,31 @@ wss.on('connection', (ws, request) => {
 
 
     ws.on('message', async (data, isBinary) => {
-      if (
-        !isBinary ||
-        session.closed ||
-        session.processingFrame ||
-        !session.processor
-      ) {
+      if (!isBinary || session.closed || !session.processor) {
+        return;
+      }
+
+      const stats = session.frameStats;
+      stats.received += 1;
+
+      if (stats.received % 100 === 0) {
+        console.log('[TIDEKEEPER] Frame throughput:', {
+          ...stats,
+          averageProcessingMs: stats.processed
+            ? Number((stats.processingMs / stats.processed).toFixed(1))
+            : 0,
+        });
+      }
+
+      if (session.processingFrame) {
+        stats.busyDropped += 1;
         return;
       }
 
       const now = Date.now();
 
       if (now - session.lastFrameAt < MIN_FRAME_INTERVAL_MS) {
+        stats.intervalDropped += 1;
         return;
       }
 
@@ -255,12 +277,18 @@ wss.on('connection', (ws, request) => {
       session.processingFrame = true;
 
       try {
+        const processingStartedAt = Date.now();
         const frame = await processFrame(data);
+        stats.processed += 1;
+        stats.processingMs += Date.now() - processingStartedAt;
 
         if (!session.closed) {
           const accepted = session.processor.sendFrame(frame);
 
-          if (!accepted) {
+          if (accepted) {
+            stats.accepted += 1;
+          } else {
+            stats.rejected += 1;
             send(ws, { type: 'frame_rejected' });
           }
         }

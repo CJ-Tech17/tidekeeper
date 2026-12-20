@@ -489,6 +489,7 @@ h2 {
 }
 
 #cameraPreview {
+  transform: scaleX(-1);
   display: none;
   width: 100%;
   height: min(105vw, 420px);
