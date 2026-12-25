@@ -126,10 +126,12 @@ function sendFrame() {
   framePending = true;
 
   try {
-    canvas.width = 640;
-    canvas.height = Math.round(
-      640 * elements.video.videoHeight / elements.video.videoWidth
-    );
+    const videoWidth = elements.video.videoWidth;
+    const videoHeight = elements.video.videoHeight;
+    const scale = Math.min(360 / videoWidth, 480 / videoHeight, 1);
+
+    canvas.width = Math.round(videoWidth * scale);
+    canvas.height = Math.round(videoHeight * scale);
 
     context.drawImage(elements.video, 0, 0, canvas.width, canvas.height);
 
