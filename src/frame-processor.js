@@ -3,6 +3,7 @@ import sharp from 'sharp';
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
 const MAX_WIDTH = 640;
 const MAX_HEIGHT = 480;
+let metadataLogged = false;
 
 export async function processFrame(input) {
   if (!Buffer.isBuffer(input) || input.length === 0) {
@@ -11,6 +12,21 @@ export async function processFrame(input) {
 
   if (input.length > MAX_FRAME_BYTES) {
     throw new Error('Camera frame exceeds the size limit.');
+  }
+
+  if (!metadataLogged) {
+    const metadata = await sharp(input).metadata();
+
+    console.log('[TIDEKEEPER] First camera frame metadata:', {
+      format: metadata.format,
+      width: metadata.width,
+      height: metadata.height,
+      orientation: metadata.orientation,
+      channels: metadata.channels,
+      size: input.length,
+    });
+
+    metadataLogged = true;
   }
 
   const result = await sharp(input, {
