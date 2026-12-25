@@ -28,6 +28,27 @@ export function createSmartSpectra({ apiKey, onMetrics, onStatus, onError }) {
   let startedAtUs = 0;
   let rejectStartup;
 
+  let frameEvents = 0;
+  let framePassed = 0;
+  let frameFailed = 0;
+
+  sdk.on('frameSentThrough', (sent, timestampUs) => {
+    frameEvents += 1;
+
+    if (sent) framePassed += 1;
+    else frameFailed += 1;
+
+    if (frameEvents <= 10 || frameEvents % 100 === 0) {
+      console.log('[SmartSpectra] Frame pipeline:', {
+        sent,
+        timestampUs,
+        frameEvents,
+        framePassed,
+        frameFailed,
+      });
+    }
+  });
+
   const startup = new Promise((resolve, reject) => {
     let settled = false;
 
