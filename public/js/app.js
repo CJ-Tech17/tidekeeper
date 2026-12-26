@@ -433,7 +433,7 @@ async function startExperience() {
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
-        facingMode: 'user',
+        facingMode: { ideal: 'environment' },
         width: { ideal: 640 },
         height: { ideal: 480 },
         frameRate: { ideal: 30, max: 30 },
