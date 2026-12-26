@@ -178,7 +178,7 @@ function sendFrame() {
       } finally {
         framePending = false;
       }
-    }, 'image/jpeg', 0.65);
+    }, 'image/jpeg', 0.45);
   } catch (error) {
     framePending = false;
     setStatus('Camera frame could not be captured.');
