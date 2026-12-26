@@ -248,7 +248,18 @@ wss.on('connection', (ws, request) => {
 
 
     ws.on('message', async (data, isBinary) => {
-      if (!isBinary || session.closed || !session.processor) {
+      if (session.closed || !session.processor) return;
+
+      if (!isBinary) {
+        try {
+          const message = JSON.parse(data.toString());
+
+          if (message?.type === 'client_diagnostics') {
+            console.log('[TIDEKEEPER] Browser camera diagnostics:', message);
+          }
+        } catch {
+          console.warn('[TIDEKEEPER] Ignored invalid client diagnostic message.');
+        }
         return;
       }
 

@@ -27,6 +27,12 @@ let context = null;
 let active = false;
 let signalResetTimer = null;
 let framePending = false;
+let clientSentFrames = 0;
+let clientEncodeTotalMs = 0;
+let clientLastSendAt = 0;
+let clientSendIntervalTotalMs = 0;
+let clientSendIntervals = 0;
+let clientDiagnosticsSent = false;
 
 function updateStartAvailability() {
   elements.start.disabled =
@@ -124,6 +130,7 @@ function sendFrame() {
   }
 
   framePending = true;
+  const encodeStartedAt = performance.now();
 
   try {
     const videoWidth = elements.video.videoWidth;
@@ -137,8 +144,36 @@ function sendFrame() {
 
     canvas.toBlob((blob) => {
       try {
+        const encodeMs = performance.now() - encodeStartedAt;
+
         if (blob && active && socket && socket.readyState === WebSocket.OPEN) {
+          const sentAt = performance.now();
+
+          clientSentFrames += 1;
+          clientEncodeTotalMs += encodeMs;
+
+          if (clientLastSendAt) {
+            clientSendIntervalTotalMs += sentAt - clientLastSendAt;
+            clientSendIntervals += 1;
+          }
+
+          clientLastSendAt = sentAt;
           socket.send(blob);
+
+          if (clientSentFrames % 10 === 0) {
+            const track = cameraStream?.getVideoTracks()[0];
+            socket.send(JSON.stringify({
+              type: 'client_diagnostics',
+              sentFrames: clientSentFrames,
+              cameraSettings: track?.getSettings?.() || {},
+              videoWidth: elements.video.videoWidth,
+              videoHeight: elements.video.videoHeight,
+              averageEncodeMs: Number((clientEncodeTotalMs / clientSentFrames).toFixed(1)),
+              averageSendFps: clientSendIntervals
+                ? Number((clientSendIntervals * 1000 / clientSendIntervalTotalMs).toFixed(1))
+                : 0,
+            }));
+          }
         }
       } finally {
         framePending = false;
