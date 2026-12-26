@@ -202,6 +202,9 @@ wss.on('connection', (ws, request) => {
         accepted: 0,
         rejected: 0,
         processingMs: 0,
+        lastReceivedAt: 0,
+        receiveIntervalMs: 0,
+        receiveIntervals: 0,
       },
       timeout: null,
     };
@@ -250,11 +253,24 @@ wss.on('connection', (ws, request) => {
       }
 
       const stats = session.frameStats;
+      const receivedAt = performance.now();
       stats.received += 1;
 
-      if (stats.received % 100 === 0) {
+      if (stats.lastReceivedAt) {
+        stats.receiveIntervalMs += receivedAt - stats.lastReceivedAt;
+        stats.receiveIntervals += 1;
+      }
+      stats.lastReceivedAt = receivedAt;
+
+      if (stats.received % 10 === 0) {
         console.log('[TIDEKEEPER] Frame throughput:', {
           ...stats,
+          averageReceiveIntervalMs: stats.receiveIntervals
+            ? Number((stats.receiveIntervalMs / stats.receiveIntervals).toFixed(1))
+            : 0,
+          averageReceiveFps: stats.receiveIntervalMs
+            ? Number((stats.receiveIntervals * 1000 / stats.receiveIntervalMs).toFixed(1))
+            : 0,
           averageProcessingMs: stats.processed
             ? Number((stats.processingMs / stats.processed).toFixed(1))
             : 0,
